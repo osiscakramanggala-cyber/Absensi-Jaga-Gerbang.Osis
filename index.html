@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Absensi Piket OSIS</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Arial,sans-serif;max-width:520px;margin:0 auto;padding:20px}
+    h1{font-size:18px;margin:12px 0 16px}
+    input,select,button{width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:8px}
+    button{cursor:pointer}
+    .row{margin-top:14px}
+    .hint{font-size:12px;color:#666}
+    video,canvas,img{width:100%;border-radius:12px}
+    #preview{display:none;margin-top:8px}
+    #loading{display:none;font-size:14px}
+    .muted{opacity:.6;pointer-events:none}
+  </style>
+</head>
+<body>
+  <h1>Form Absensi Piket</h1>
+
+  <form id="absensiForm" autocomplete="off">
+    <input id="nama" placeholder="Nama" required />
+    <input id="kelas" placeholder="Kelas" required />
+    <select id="piket" required>
+      <option value="" disabled selected>Pilih Jenis Piket</option>
+      <option>Jaga Gerbang</option>
+      <option>Pengaman Upacara</option>
+    </select>
+    <input id="organisasi" placeholder="Organisasi" required />
+
+    <div class="row">
+      <button type="button" id="btnStart">Mulai Kamera</button>
+      <div class="hint">Jika kamera tidak muncul, pastikan browser mengizinkan akses kamera untuk situs ini.</div>
+    </div>
+
+    <video id="video" playsinline muted autoplay style="display:none;"></video>
+    <canvas id="canvas" style="display:none;"></canvas>
+    <img id="preview" alt="Preview foto" />
+
+    <div class="row">
+      <button type="button" id="btnSnap" class="muted" disabled>Ambil Foto</button>
+    </div>
+
+    <div class="row">
+      <button type="submit" id="btnSubmit" class="muted" disabled>Kirim Absensi</button>
+    </div>
+    <div id="loading">Sedang mengirim data…</div>
+  </form>
+
+<script>
+  // GANTI dengan URL Web App Apps Script kamu (akhiran /exec)
+  const scriptURL = "https://script.google.com/macros/s/AKfycbz_NQSbGJNZ6y-1XJzWqAD9jc8JE91Zoy00-BytW0KfXnu26zZg7mxfSGFi3CxO-WtC/exec";
+
+  const video   = document.getElementById('video');
+  const canvas  = document.getElementById('canvas');
+  const preview = document.getElementById('preview');
+  const btnStart  = document.getElementById('btnStart');
+  const btnSnap   = document.getElementById('btnSnap');
+  const btnSubmit = document.getElementById('btnSubmit');
+  const loadingEl = document.getElementById('loading');
+
+  let selfieBase64 = "";
+
+  // Mulai kamera (harus dipicu gesture user)
+  btnStart.addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user" }, audio: false
+      });
+      video.srcObject = stream;
+      video.style.display = 'block';
+      btnSnap.disabled = false;
+      btnSnap.classList.remove('muted');
+    } catch (err) {
+      alert("Tidak bisa akses kamera: " + err.message +
+            "\nAktifkan izin kamera di pengaturan browser.");
+    }
+  });
+
+  // Ambil foto ke base64
+  btnSnap.addEventListener('click', () => {
+    const w = video.videoWidth || 640;
+    const h = video.videoHeight || 480;
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, w, h);
+    selfieBase64 = canvas.toDataURL('image/png');
+    preview.src = selfieBase64;
+    preview.style.display = 'block';
+
+    // aktifkan tombol submit
+    btnSubmit.disabled = false;
+    btnSubmit.classList.remove('muted');
+  });
+
+  // Kirim ke Apps Script
+  document.getElementById('absensiForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    if (!selfieBase64) {
+      alert("Ambil foto dulu ya.");
+      return;
+    }
+
+    const data = {
+      nama: document.getElementById('nama').value.trim(),
+      kelas: document.getElementById('kelas').value.trim(),
+      piket: document.getElementById('piket').value,
+      organisasi: document.getElementById('organisasi').value.trim(),
+      foto: selfieBase64
+    };
+
+    // UI state
+    loadingEl.style.display = 'block';
+    btnSubmit.disabled = true; btnSubmit.classList.add('muted');
+
+    try {
+      const res = await fetch(scriptURL, {
+        method: 'POST',
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      // response dari Apps Script: {status:"ok"}
+      const result = await res.json();
+      if (result.status === "ok") {
+        alert("Absensi terkirim!");
+        e.target.reset();
+        preview.style.display = 'none';
+        selfieBase64 = "";
+      } else {
+        alert("Server mengembalikan pesan: " + JSON.stringify(result));
+      }
+    } catch (err) {
+      alert("Gagal mengirim: " + err);
+    } finally {
+      loadingEl.style.display = 'none';
+      btnSubmit.disabled = false; btnSubmit.classList.remove('muted');
+    }
+  });
+</script>
+</body>
+</html>
